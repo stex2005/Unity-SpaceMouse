@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.3dconnexion.3dxunity3d": "file:C:/Program Files/3Dconnexion/3DxWare/3DxUnity3D/src",
+    "com.pathightree.spacenavigator-driver": "https://github.com/PatHightree/SpaceNavigator.git",
     "com.unity.collab-proxy": "2.7.1",
     "com.unity.feature.development": "1.0.1",
     "com.unity.inputsystem": "1.11.2",
