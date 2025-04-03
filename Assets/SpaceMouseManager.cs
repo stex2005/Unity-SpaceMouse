@@ -1,6 +1,4 @@
 using UnityEngine;
-using System;
-using System.Reflection;
 using UnityEngine.InputSystem;
 using SpaceNavigatorDriver;
 
@@ -9,120 +7,95 @@ public class SpaceMouseManager : MonoBehaviour
     [SerializeField]
     private GameObject targetObject;
     [SerializeField]
-    private bool CubeView = true;
+    private bool firstPersonView = false;  // Toggle between local and global movement
     [SerializeField]
-    private bool lockTranslation = false;
+    private bool lockTranslation = false;  // Lock translation if true
     [SerializeField]
-    private bool lockRotation = false;
-    // Reference to the SpaceMouseInputActions asset
-    private ObjectManager objectManager;
-    private Vector3 translation;
+    private bool lockRotation = false;  // Lock rotation if true
 
-    public float cycleDuration = 1.0f; // Duration of each cycle in seconds
+    [System.Serializable]
+    private struct SpaceMouseSettings
+    {
+        public float translationGain;
+        public float translationDeadband;
+        public float rotationGain;
+        public float rotationDeadband;
+    }
+    [SerializeField]
+    private SpaceMouseSettings spaceMouseSettings = new SpaceMouseSettings { translationGain = 1.0f, translationDeadband = 0.001f, rotationGain = 1.0f, rotationDeadband = 0.001f };
+
+
+    [System.Serializable]
+    private struct LogSettings
+    {
+        public bool enableLog;
+        public float logCycle;  // Time between log outputs
+    }
+    [SerializeField]
+    private LogSettings logSettings = new LogSettings { enableLog = false, logCycle = 1.0f };
+
+    // Time settings for logging
     private float elapsedTime = 0f;
 
-    public float translationGain = 1.0f;
-    public float translationDeadband = 0.001f;
-
-    public float rotationGain = 1.0f;
-    public float rotationDeadband = 0.001f;
-
-    //void Start()
-    //{
-    //    Type wireless = typeof(SpaceNavigatorWirelessHID);
-    //    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(wireless.TypeHandle);
-
-    //    Type wired = typeof(SpaceNavigatorHID);
-    //    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(wired.TypeHandle);
-    //}
-
-    public void FixedUpdate()
+    private void FixedUpdate()
     {
-        if (!lockTranslation)
-        {
-            Vector3 translationInput = SpaceNavigatorHID.current.Translation.ReadValue();  // Get the full translation vector (X, Y, Z)
-
-            // Apply the boost
-            translationInput *= translationGain;
-
-            // Apply deadband to ignore small inputs
-            translationInput = new Vector3(
-                Mathf.Abs(translationInput.x) < translationDeadband ? 0f : translationInput.x,
-                Mathf.Abs(translationInput.y) < translationDeadband ? 0f : translationInput.y,
-                Mathf.Abs(translationInput.z) < translationDeadband ? 0f : translationInput.z
-            );
-
-            // Move the object in the local or world space depending on CubeView
-            if (CubeView)
-            {
-                // Local space movement
-                // Convert the translation from local space to world space, then apply it.
-                Vector3 localMovement = targetObject.transform.TransformDirection(translationInput);
-                targetObject.transform.position += localMovement;
-            }
-            else
-            {
-                // Global (world space) movement
-                targetObject.transform.position += translationInput;
-            }
-        }
-
-
-        if (!lockRotation)
-        {
-            Vector3 rotationInput = SpaceNavigatorHID.current.Rotation.ReadValue();  // Get the full rotation vector (X, Y, Z)
-
-            // Apply the boost
-            rotationInput *= rotationGain;
-
-            // Apply deadband to ignore small inputs
-            rotationInput = new Vector3(
-                Mathf.Abs(rotationInput.x) < rotationDeadband ? 0f : rotationInput.x,
-                Mathf.Abs(rotationInput.y) < rotationDeadband ? 0f : rotationInput.y,
-                Mathf.Abs(rotationInput.z) < rotationDeadband ? 0f : rotationInput.z
-            );
-
-            // Convert the rotation input to a Quaternion for direct application to rotation
-            // Use the boosted values as Euler angles (in degrees)
-            Quaternion rotationDelta = Quaternion.Euler(rotationInput);
-
-            // Apply the rotation
-            if (CubeView)
-            {
-                // Apply rotation locally
-                targetObject.transform.rotation *= rotationDelta;
-            }
-            else
-            {
-                // Apply rotation in world space
-                targetObject.transform.rotation = rotationDelta * targetObject.transform.rotation;
-            }
-        }
-
-        elapsedTime += Time.deltaTime;
-
-        if (elapsedTime >= cycleDuration)
-        {
-            Debug.Log(SpaceNavigatorHID.current.Translation.ReadValue());
-            Debug.Log(SpaceNavigatorHID.current.Rotation.ReadValue());
-            elapsedTime -= cycleDuration; // Reset timer while preserving excess time
-        }
-
-
-
-
-        //if (HorizonLock)
-        //{
-        //    // This method keeps the horizon horizontal at all times.
-        //    // Perform azimuth in world coordinates.
-        //    transform.Rotate(Vector3.up, SpaceNavigatorHID.current.Rotation.ReadValue().y, Space.World);
-        //    // Perform pitch in local coordinates.
-        //    transform.Rotate(Vector3.right, SpaceNavigatorHID.current.Rotation.ReadValue().x, Space.Self);
-        //}
-        //else
-        //{
-        //    transform.Rotate(SpaceNavigatorHID.current.Rotation.ReadValue(), Space.Self);
-        //}
+        HandleTranslation();
+        HandleRotation();
+        LogSpaceMouseData();
     }
 
+    private void HandleTranslation()
+    {
+        if (lockTranslation) return;
+
+        // Get and process translation input
+        Vector3 translationInput = SpaceNavigatorHID.current.Translation.ReadValue();
+        translationInput *= spaceMouseSettings.translationGain;
+        translationInput = ApplyDeadband(translationInput, spaceMouseSettings.translationDeadband);
+
+        // Apply translation to the target object
+        Vector3 movement = firstPersonView ? targetObject.transform.TransformDirection(translationInput) : translationInput;
+        targetObject.transform.position += movement;
+    }
+
+    private void HandleRotation()
+    {
+        if (lockRotation) return;
+
+        // Get and process rotation input
+        Vector3 rotationInput = SpaceNavigatorHID.current.Rotation.ReadValue();
+        rotationInput *= spaceMouseSettings.rotationGain;
+        rotationInput = ApplyDeadband(rotationInput, spaceMouseSettings.rotationDeadband);
+
+        // Convert to Quaternion for application
+        Quaternion rotationDelta = Quaternion.Euler(rotationInput);
+
+        // Apply rotation to the target object
+        if (firstPersonView)
+            targetObject.transform.rotation *= rotationDelta;
+        else
+            targetObject.transform.rotation = rotationDelta * targetObject.transform.rotation;
+    }
+
+    private Vector3 ApplyDeadband(Vector3 input, float deadband)
+    {
+        return new Vector3(
+            Mathf.Abs(input.x) < deadband ? 0f : input.x,
+            Mathf.Abs(input.y) < deadband ? 0f : input.y,
+            Mathf.Abs(input.z) < deadband ? 0f : input.z
+        );
+    }
+
+    private void LogSpaceMouseData()
+    {
+        if (!logSettings.enableLog) return;
+
+        elapsedTime += Time.deltaTime;
+        if (elapsedTime >= logSettings.logCycle)
+        {
+            Debug.Log($"Translation: {SpaceNavigatorHID.current.Translation.ReadValue()}");
+            Debug.Log($"Rotation: {SpaceNavigatorHID.current.Rotation.ReadValue()}");
+            elapsedTime -= logSettings.logCycle;
+        }
+    }
 }

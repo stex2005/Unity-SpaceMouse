@@ -456,6 +456,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   targetObject: {fileID: 305628818}
+  firstPersonView: 1
+  lockTranslation: 0
+  lockRotation: 0
+  spaceMouseSettings:
+    translationGain: 1
+    translationDeadband: 0.001
+    rotationGain: 1
+    rotationDeadband: 0.001
+  logSettings:
+    enableLog: 0
+    logCycle: 1
 --- !u!4 &2118719850
 Transform:
   m_ObjectHideFlags: 0
